@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Photo Upload and Viewer</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f4f4f4;
+        }
+        h1 {
+            text-align: center;
+            color: #333;
+        }
+        .section {
+            background: white;
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        input[type="password"], input[type="text"], input[type="file"] {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        button {
+            background-color: #28a745;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        button:hover {
+            background-color: #218838;
+        }
+        #photoPreview, #photoGallery {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 15px;
+        }
+        .preview-img, .gallery-img {
+            max-width: 150px;
+            height: auto;
+            border-radius: 4px;
+        }
+        .message {
+            margin-top: 10px;
+            padding: 10px;
+            border-radius: 4px;
+        }
+        .success {
+            background-color: #d4edda;
+            color: #155724;
+        }
+        .error {
+            background-color: #f8d7da;
+            color: #721c24;
+        }
+        .tab-container {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        .tab {
+            background-color: #007bff;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        .tab:hover {
+            background-color: #0056b3;
+        }
+        .tab.active {
+            background-color: #0056b3;
+        }
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <h1>Photo Upload and Viewer</h1>
+
+    <!-- Tab Navigation -->
+    <div class="tab-container">
+        <button class="tab active" onclick="showSection('upload')">Upload</button>
+        <button class="tab" onclick="showSection('view')">View</button>
+    </div>
+
+    <!-- Upload Section -->
+    <div id="uploadSection" class="section">
+        <h2>Upload Photos</h2>
+        <div class="form-group">
+            <label for="uploadPassword">Password</label>
+            <input type="password" id="uploadPassword" placeholder="Enter password">
+        </div>
+        <div class="form-group">
+            <label for="photos">Select Photos</label>
+            <input type="file" id="photos" multiple accept="image/jpeg">
+        </div>
+        <div id="photoPreview"></div>
+        <button onclick="uploadPhotos()">Upload Photos</button>
+        <div id="uploadMessage" class="message"></div>
+    </div>
+
+    <!-- View Section -->
+    <div id="viewSection" class="section hidden">
+        <h2>View Photos</h2>
+        <div class="form-group">
+            <label for="viewId">ID</label>
+            <input type="text" id="viewId" placeholder="Enter ID">
+        </div>
+        <div class="form-group">
+            <label for="viewPassword">Password</label>
+            <input type="password" id="viewPassword" placeholder="Enter password">
+        </div>
+        <button onclick="viewPhotos()">View Photos</button>
+        <div id="photoGallery"></div>
+        <div id="viewMessage" class="message"></div>
+    </div>
+
+    <script>
+        const API_URL = 'https://b55vd1tw67.execute-api.us-east-1.amazonaws.com/prod';
+
+        // Handle tab switching
+        function showSection(section) {
+            const uploadSection = document.getElementById('uploadSection');
+            const viewSection = document.getElementById('viewSection');
+            const tabs = document.querySelectorAll('.tab');
+
+            if (section === 'upload') {
+                uploadSection.classList.remove('hidden');
+                viewSection.classList.add('hidden');
+                tabs[0].classList.add('active');
+                tabs[1].classList.remove('active');
+            } else {
+                uploadSection.classList.add('hidden');
+                viewSection.classList.remove('hidden');
+                tabs[0].classList.remove('active');
+                tabs[1].classList.add('active');
+            }
+        }
+
+        // Handle photo preview before upload
+        document.getElementById('photos').addEventListener('change', function(e) {
+            const preview = document.getElementById('photoPreview');
+            preview.innerHTML = '';
+            const files = e.target.files;
+            for (let file of files) {
+                const img = document.createElement('img');
+                img.src = URL.createObjectURL(file);
+                img.className = 'preview-img';
+                preview.appendChild(img);
+            }
+        });
+
+        // Upload photos
+        async function uploadPhotos() {
+            const password = document.getElementById('uploadPassword').value;
+            const files = document.getElementById('photos').files;
+            const messageDiv = document.getElementById('uploadMessage');
+
+            if (!password || files.length === 0) {
+                showMessage(messageDiv, 'Password and at least one photo are required', 'error');
+                return;
+            }
+
+            try {
+                const photos = await Promise.all(
+                    Array.from(files).map(file => {
+                        return new Promise((resolve) => {
+                            const reader = new FileReader();
+                            reader.onload = () => resolve(reader.result);
+                            reader.readAsDataURL(file);
+                        });
+                    })
+                );
+
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ password, photos })
+                });
+
+                const result = await response.json();
+                if (response.ok) {
+                    showMessage(messageDiv, `Upload successful! ID: ${result.id}`, 'success');
+                    document.getElementById('uploadPassword').value = '';
+                    document.getElementById('photos').value = '';
+                    document.getElementById('photoPreview').innerHTML = '';
+                } else {
+                    showMessage(messageDiv, result.body || 'Upload failed', 'error');
+                }
+            } catch (error) {
+                showMessage(messageDiv, `Error: ${error.message}`, 'error');
+            }
+        }
+
+        // View photos
+        async function viewPhotos() {
+            const id = document.getElementById('viewId').value;
+            const password = document.getElementById('viewPassword').value;
+            const gallery = document.getElementById('photoGallery');
+            const messageDiv = document.getElementById('viewMessage');
+
+            if (!id || !password) {
+                showMessage(messageDiv, 'ID and password are required', 'error');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_URL}?id=${id}&password=${password}`, {
+                    method: 'GET'
+                });
+
+                const result = await response.json();
+                gallery.innerHTML = '';
+                if (response.ok) {
+                    result.photos.forEach(url => {
+                        const img = document.createElement('img');
+                        img.src = url;
+                        img.className = 'gallery-img';
+                        gallery.appendChild(img);
+                    });
+                    showMessage(messageDiv, 'Photos loaded successfully', 'success');
+                } else {
+                    showMessage(messageDiv, result.body || 'Failed to load photos', 'error');
+                }
+            } catch (error) {
+                showMessage(messageDiv, `Error: ${error.message}`, 'error');
+            }
+        }
+
+        // Display message
+        function showMessage(element, message, type) {
+            element.textContent = message;
+            element.className = `message ${type}`;
+        }
+    </script>
+</body>
+</html>
